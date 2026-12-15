@@ -1,0 +1,496 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap');
+
+:root {
+    --bg-canvas: #FAFAF8;
+    --bg-surface: #FFFFFF;
+    --crimson: #A6192E;
+    --burgundy: #7D1425;
+    --crimson-tint: #F8EDEF;
+    --ink-primary: #242424;
+    --ink-secondary: #777777;
+    --border-hairline: #EAE7E5;
+    --border-strong: #D5D0CC;
+    --slate-debt: #2E3A46;
+    --taupe-corp: #8C7A6B;
+}
+
+/* Global Canvas & Typography */
+html, body, [class*="css"], .stApp {
+    background-color: var(--bg-canvas) !important;
+    color: var(--ink-primary) !important;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-font-smoothing: antialiased;
+}
+
+/* Hide default Streamlit chrome */
+#MainMenu, footer, [data-testid="stToolbar"], [data-testid="stDecoration"], [data-testid="stStatusWidget"] {
+    display: none !important;
+}
+header[data-testid="stHeader"] {
+    background: transparent !important;
+    height: 0rem !important;
+}
+
+/* Main workspace padding */
+.block-container {
+    padding-top: 1.15rem !important;
+    padding-bottom: 2.5rem !important;
+    padding-left: 2.2rem !important;
+    padding-right: 2.2rem !important;
+    max-width: 1460px !important;
+}
+
+/* Permanent Left Institutional Sidebar */
+section[data-testid="stSidebar"] {
+    background-color: var(--bg-surface) !important;
+    border-right: 1px solid var(--border-hairline) !important;
+    min-width: 262px !important;
+    max-width: 262px !important;
+}
+section[data-testid="stSidebar"] > div:first-child {
+    padding-top: 1.25rem !important;
+    padding-left: 1.15rem !important;
+    padding-right: 1.15rem !important;
+}
+
+/* Brand Lockup */
+.epfo-brand {
+    padding-bottom: 1rem;
+    margin-bottom: 0.9rem;
+    border-bottom: 1px solid var(--border-hairline);
+}
+.epfo-brand-kicker {
+    font-family: 'Inter', sans-serif;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--crimson);
+    margin-bottom: 0.18rem;
+}
+.epfo-brand-title {
+    font-family: 'Newsreader', Georgia, serif;
+    font-size: 1.22rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--ink-primary);
+    line-height: 1.15;
+}
+.epfo-brand-sub {
+    font-family: 'Inter', sans-serif;
+    font-size: 0.72rem;
+    color: var(--ink-secondary);
+    margin-top: 0.25rem;
+    letter-spacing: 0.01em;
+}
+
+/* Sidebar Nav Radio Styling -> Bespoke Editorial Navigation Rail */
+section[data-testid="stSidebar"] .stRadio > label {
+    display: none !important;
+}
+section[data-testid="stSidebar"] div[role="radiogroup"] {
+    gap: 2px !important;
+}
+section[data-testid="stSidebar"] div[role="radiogroup"] > label {
+    padding: 0.52rem 0.7rem !important;
+    margin: 0 !important;
+    border-radius: 3px !important;
+    border-left: 2.5px solid transparent !important;
+    background: transparent !important;
+    transition: background-color 140ms ease, border-color 140ms ease;
+    cursor: pointer !important;
+}
+section[data-testid="stSidebar"] div[role="radiogroup"] > label:hover {
+    background-color: #F4F3F0 !important;
+}
+section[data-testid="stSidebar"] div[role="radiogroup"] > label[data-checked="true"],
+section[data-testid="stSidebar"] div[role="radiogroup"] > label:has(input:checked) {
+    background-color: var(--crimson-tint) !important;
+    border-left: 2.5px solid var(--crimson) !important;
+}
+section[data-testid="stSidebar"] div[role="radiogroup"] > label > div:first-child {
+    display: none !important;
+}
+section[data-testid="stSidebar"] div[role="radiogroup"] > label p {
+    font-size: 0.83rem !important;
+    font-weight: 500 !important;
+    color: var(--ink-primary) !important;
+    letter-spacing: -0.005em;
+}
+section[data-testid="stSidebar"] div[role="radiogroup"] > label:has(input:checked) p {
+    color: var(--crimson) !important;
+    font-weight: 600 !important;
+}
+
+/* Compact Top Status Bar */
+.epfo-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    border-radius: 3px;
+    padding: 0.55rem 1.05rem;
+    margin-bottom: 1.25rem;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+.epfo-topbar-group {
+    display: flex;
+    align-items: center;
+    gap: 1.4rem;
+    flex-wrap: wrap;
+}
+.epfo-topbar-item {
+    display: flex;
+    flex-direction: column;
+}
+.epfo-topbar-label {
+    font-size: 0.62rem;
+    text-transform: uppercase;
+    letter-spacing: 0.09em;
+    color: var(--ink-secondary);
+    font-weight: 600;
+}
+.epfo-topbar-val {
+    font-size: 0.78rem;
+    color: var(--ink-primary);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+.epfo-status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.70rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    padding: 0.18rem 0.55rem;
+    border-radius: 2px;
+    border: 1px solid var(--border-hairline);
+    background-color: #F4F6F4;
+    color: #2D5A3D;
+}
+.epfo-status-pill.extension {
+    background-color: var(--crimson-tint);
+    border-color: #E4C2C7;
+    color: var(--crimson);
+}
+.epfo-status-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background-color: currentColor;
+}
+
+/* Editorial Page Headers */
+.epfo-page-header {
+    padding-bottom: 0.75rem;
+    margin-bottom: 1.15rem;
+    border-bottom: 1px solid var(--border-hairline);
+}
+.epfo-page-kicker {
+    font-size: 0.68rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: var(--crimson);
+    margin-bottom: 0.2rem;
+}
+.epfo-page-title {
+    font-family: 'Newsreader', Georgia, serif;
+    font-size: 1.72rem;
+    font-weight: 500;
+    color: var(--ink-primary);
+    letter-spacing: -0.015em;
+    line-height: 1.18;
+    margin: 0;
+}
+.epfo-page-desc {
+    font-size: 0.86rem;
+    color: var(--ink-secondary);
+    margin-top: 0.3rem;
+    max-width: 920px;
+    line-height: 1.48;
+}
+
+/* Section Headers */
+.epfo-sec-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--border-hairline);
+    padding-bottom: 0.35rem;
+    margin-top: 1.35rem;
+    margin-bottom: 0.85rem;
+}
+.epfo-sec-title {
+    font-family: 'Newsreader', Georgia, serif;
+    font-size: 1.12rem;
+    font-weight: 500;
+    color: var(--ink-primary);
+}
+.epfo-sec-note {
+    font-size: 0.73rem;
+    color: var(--ink-secondary);
+}
+
+/* Institutional Metric Strip (Minimalist Terminal Style) */
+.epfo-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.85rem;
+    margin-bottom: 1rem;
+}
+.epfo-kpi-grid.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.epfo-kpi-grid.cols-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.epfo-kpi-card {
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    border-radius: 3px;
+    padding: 0.85rem 1.0rem;
+}
+.epfo-kpi-card.emphasis {
+    border-top: 2.5px solid var(--crimson);
+}
+.epfo-kpi-label {
+    font-size: 0.68rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--ink-secondary);
+    margin-bottom: 0.32rem;
+}
+.epfo-kpi-value {
+    font-family: 'Newsreader', Georgia, serif;
+    font-size: 1.52rem;
+    font-weight: 500;
+    color: var(--ink-primary);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.15;
+}
+.epfo-kpi-card.emphasis .epfo-kpi-value {
+    color: var(--crimson);
+}
+.epfo-kpi-sub {
+    font-size: 0.73rem;
+    color: var(--ink-secondary);
+    margin-top: 0.28rem;
+    font-variant-numeric: tabular-nums;
+}
+.epfo-delta-pos { color: #265C3A; font-weight: 600; }
+.epfo-delta-neg { color: var(--crimson); font-weight: 600; }
+
+/* Editorial Surface Panel */
+.epfo-panel {
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    border-radius: 3px;
+    padding: 1.05rem 1.2rem;
+    margin-bottom: 0.9rem;
+}
+.epfo-panel-title {
+    font-size: 0.74rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--ink-secondary);
+    margin-bottom: 0.55rem;
+}
+
+/* Institutional Observation / Caveat Callout */
+.epfo-obs-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.85rem;
+    margin-top: 0.4rem;
+}
+.epfo-obs-card {
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    border-left: 2.5px solid var(--crimson);
+    border-radius: 2px;
+    padding: 0.8rem 1.0rem;
+}
+.epfo-obs-card.neutral {
+    border-left-color: var(--slate-debt);
+}
+.epfo-obs-title {
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: var(--ink-primary);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    margin-bottom: 0.3rem;
+}
+.epfo-obs-body {
+    font-size: 0.82rem;
+    color: #3D3D3D;
+    line-height: 1.5;
+}
+
+/* Provisional / Governance Banner */
+.epfo-caveat {
+    background-color: var(--crimson-tint);
+    border: 1px solid #E5C8CD;
+    border-left: 3px solid var(--crimson);
+    border-radius: 2px;
+    padding: 0.65rem 0.95rem;
+    font-size: 0.80rem;
+    color: #3A1F24;
+    line-height: 1.48;
+    margin-bottom: 0.9rem;
+}
+.epfo-note-strip {
+    background-color: #F4F3F0;
+    border: 1px solid var(--border-hairline);
+    border-radius: 2px;
+    padding: 0.55rem 0.85rem;
+    font-size: 0.77rem;
+    color: #4A4A4A;
+    line-height: 1.45;
+    margin-top: 0.4rem;
+    margin-bottom: 0.75rem;
+}
+
+/* Institutional HTML Tables */
+.epfo-table-wrap {
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    border-radius: 3px;
+    overflow-x: auto;
+    margin-bottom: 0.9rem;
+}
+table.epfo-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.80rem;
+    font-variant-numeric: tabular-nums;
+}
+table.epfo-table thead th {
+    background-color: #F6F5F2;
+    color: var(--ink-secondary);
+    font-size: 0.68rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    padding: 0.6rem 0.75rem;
+    border-bottom: 1.5px solid var(--border-strong);
+    text-align: right;
+    white-space: nowrap;
+}
+table.epfo-table thead th:first-child {
+    text-align: left;
+}
+table.epfo-table tbody td {
+    padding: 0.55rem 0.75rem;
+    border-bottom: 1px solid var(--border-hairline);
+    color: var(--ink-primary);
+    text-align: right;
+}
+table.epfo-table tbody td:first-child {
+    text-align: left;
+    font-weight: 500;
+}
+table.epfo-table tbody tr:hover {
+    background-color: #FAF9F7;
+}
+table.epfo-table tbody tr.row-highlight {
+    background-color: var(--crimson-tint);
+}
+table.epfo-table tbody tr.row-highlight td:first-child {
+    color: var(--crimson);
+    font-weight: 600;
+}
+.badge-verified {
+    display: inline-block; padding: 1px 6px; font-size: 0.67rem; font-weight: 600;
+    border-radius: 2px; background: #EAF2EC; color: #265C3A; letter-spacing: 0.04em;
+}
+.badge-disclosed {
+    display: inline-block; padding: 1px 6px; font-size: 0.67rem; font-weight: 600;
+    border-radius: 2px; background: var(--crimson-tint); color: var(--crimson); letter-spacing: 0.04em;
+}
+
+/* Primary Buttons -> Restrained Institutional Crimson */
+.stButton > button[kind="primary"],
+div[data-testid="stFormSubmitButton"] > button {
+    background-color: var(--crimson) !important;
+    color: #FFFFFF !important;
+    border: 1px solid var(--crimson) !important;
+    border-radius: 3px !important;
+    font-size: 0.78rem !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.08em !important;
+    text-transform: uppercase !important;
+    padding: 0.5rem 1.2rem !important;
+    transition: background-color 140ms ease !important;
+}
+.stButton > button[kind="primary"]:hover,
+div[data-testid="stFormSubmitButton"] > button:hover {
+    background-color: var(--burgundy) !important;
+    border-color: var(--burgundy) !important;
+}
+.stButton > button[kind="secondary"] {
+    background-color: var(--bg-surface) !important;
+    color: var(--ink-primary) !important;
+    border: 1px solid var(--border-strong) !important;
+    border-radius: 3px !important;
+    font-size: 0.76rem !important;
+    font-weight: 500 !important;
+    padding: 0.36rem 0.7rem !important;
+}
+.stButton > button[kind="secondary"]:hover {
+    border-color: var(--crimson) !important;
+    color: var(--crimson) !important;
+    background-color: var(--crimson-tint) !important;
+}
+
+/* Download button styling */
+.stDownloadButton > button {
+    background-color: var(--bg-surface) !important;
+    color: var(--crimson) !important;
+    border: 1px solid var(--crimson) !important;
+    border-radius: 3px !important;
+    font-size: 0.75rem !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.05em !important;
+    text-transform: uppercase !important;
+}
+.stDownloadButton > button:hover {
+    background-color: var(--crimson) !important;
+    color: #FFFFFF !important;
+}
+
+/* Tabs */
+.stTabs [data-baseweb="tab-list"] {
+    gap: 1.5rem;
+    border-bottom: 1px solid var(--border-hairline);
+}
+.stTabs [data-baseweb="tab"] {
+    font-size: 0.82rem;
+    font-weight: 500;
+    color: var(--ink-secondary);
+    padding-bottom: 0.55rem;
+}
+.stTabs [aria-selected="true"] {
+    color: var(--crimson) !important;
+    font-weight: 600 !important;
+    border-bottom-color: var(--crimson) !important;
+}
+
+/* Expander styling */
+details[data-testid="stExpander"] {
+    background-color: var(--bg-surface) !important;
+    border: 1px solid var(--border-hairline) !important;
+    border-radius: 3px !important;
+}
+
+/* Presentation Mode overrides */
+.epfo-presentation .epfo-kpi-value {
+    font-size: 1.85rem !important;
+}
+.epfo-presentation .epfo-page-title {
+    font-size: 2.05rem !important;
+}

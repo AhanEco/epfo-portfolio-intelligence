@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.DS_Store
+*.log
+reports/EPFO_Board_Report_Sample.pdf
+data/processed/*
+!data/processed/.gitkeep
