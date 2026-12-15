@@ -52,44 +52,54 @@ def render_allocation_simulator(inputs: EPFModelInputs, presentation: bool = Fal
         if "sim_corp_pct" not in st.session_state:
             st.session_state["sim_corp_pct"] = 20
 
-        # Quick-selection scenario buttons (update widget state cleanly before form)
-        st.markdown('<div style="font-size:0.72rem;font-weight:600;text-transform:uppercase;letter-spacing:0.08em;color:#777777;margin-bottom:0.35rem;">Quick-Selection Scenarios (Equity / Debt)</div>', unsafe_allow_html=True)
+        # Quick-selection scenario buttons (update widget state cleanly before controls)
+        st.markdown('<div style="font-size:0.72rem;font-weight:600;text-transform:uppercase;letter-spacing:0.08em;color:#777777;margin-bottom:0.35rem;">Quick-Selection Scenarios (Equity / Total Debt)</div>', unsafe_allow_html=True)
         q_cols = st.columns(len(QUICK_EQUITY_PRESETS))
         for idx, eq_p in enumerate(QUICK_EQUITY_PRESETS):
             with q_cols[idx]:
                 lbl = f"{eq_p}% / {100-eq_p}%" + (" ★" if eq_p == 11 else "")
                 if st.button(lbl, key=f"preset_eq_{eq_p}", use_container_width=True, type="secondary"):
                     st.session_state["sim_eq_pct"] = eq_p
-                    st.session_state["sim_corp_pct"] = min(st.session_state["sim_corp_pct"], 100 - eq_p)
+                    st.session_state["sim_corp_pct"] = min(20, 100 - eq_p)
                     st.rerun()
 
-        # On-demand parameter form (prevents unnecessary re-runs while dragging sliders)
-        with st.form("allocation_sim_form", border=True):
+        # Live allocation controls (weights update immediately; Monte Carlo runs ONLY on RUN SIMULATION)
+        with st.container(border=True):
             c1, c2, c3, c4 = st.columns([1.3, 1.3, 1.1, 1.1])
             with c1:
                 eq_pct = st.slider(
                     "Target Equity Allocation (%)",
                     min_value=0,
                     max_value=100,
-                    value=int(st.session_state["sim_eq_pct"]),
                     step=1,
-                    help="Debt allocation automatically adjusts to maintain a 100% portfolio total.",
+                    key="sim_eq_pct",
+                    help="Total Debt automatically adjusts to 100% − Equity.",
                 )
-            max_corp = max(0, 100 - eq_pct)
+            total_debt_pct = 100 - eq_pct
+            st.session_state["sim_corp_pct"] = min(int(st.session_state.get("sim_corp_pct", 20)), total_debt_pct)
             with c2:
-                corp_pct = st.slider(
-                    "Corporate Bond Allocation (%)",
-                    min_value=0,
-                    max_value=max(1, max_corp),
-                    value=min(int(st.session_state["sim_corp_pct"]), max_corp),
-                    step=1,
-                    disabled=(max_corp == 0),
-                    help="Balance of debt is allocated to Government Securities (75% SDL / 25% IGB).",
-                )
-                if max_corp == 0:
+                if total_debt_pct == 0:
+                    st.slider(
+                        "Corporate Bonds — AAA (% of Total)",
+                        min_value=0,
+                        max_value=1,
+                        value=0,
+                        step=1,
+                        disabled=True,
+                        key="sim_corp_pct_disabled",
+                        help="Sub-sleeve within Total Debt. Unavailable when Equity is 100%.",
+                    )
                     corp_pct = 0
-                goi_pct = max(0, 100 - eq_pct - corp_pct)
-                st.caption(f"Auto-balanced Debt: **{100-eq_pct}%** (G-Sec/SDL **{goi_pct}%** · Corporate **{corp_pct}%**)")
+                else:
+                    corp_pct = st.slider(
+                        "Corporate Bonds — AAA (% of Total)",
+                        min_value=0,
+                        max_value=total_debt_pct,
+                        step=1,
+                        key="sim_corp_pct",
+                        help="Sub-sleeve within Total Debt. EPFO workbook Scenarios A–G hold Corporate Bonds at 20% and adjust Government Securities (75% SDL / 25% IGB) to absorb the remaining debt weight.",
+                    )
+            goi_pct = max(0, total_debt_pct - corp_pct)
 
             with c3:
                 horizon_yrs = st.selectbox(
@@ -113,6 +123,34 @@ def render_allocation_simulator(inputs: EPFModelInputs, presentation: bool = Fal
                     index=0,
                 )
 
+            # Live 3-sleeve allocation breakdown strip (updates immediately as sliders move)
+            st.markdown(
+                f"""
+                <div style="background:#FAFAF8;border:1px solid #EAE7E5;border-radius:4px;padding:0.65rem 0.9rem;margin:0.35rem 0 0.75rem 0;">
+                    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:0.75rem;margin-bottom:0.45rem;">
+                        <div style="display:flex;flex-wrap:wrap;gap:1.15rem;font-size:0.83rem;color:#242424;">
+                            <span><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:{CRIMSON};margin-right:6px;vertical-align:middle;"></span><strong>Equity:</strong> {eq_pct}%</span>
+                            <span><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:{SLATE};margin-right:6px;vertical-align:middle;"></span><strong>G-Sec / SDL (Auto):</strong> {goi_pct}%</span>
+                            <span><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:{TAUPE};margin-right:6px;vertical-align:middle;"></span><strong>Corporate AAA:</strong> {corp_pct}%</span>
+                        </div>
+                        <div style="font-size:0.82rem;color:#242424;font-weight:600;">
+                            Total Debt (Auto): <span style="color:{SLATE};">{total_debt_pct}%</span>
+                            <span style="color:#777777;font-weight:400;"> &nbsp;|&nbsp; Portfolio Total: 100%</span>
+                        </div>
+                    </div>
+                    <div style="display:flex;width:100%;height:7px;border-radius:3px;overflow:hidden;background:#EAE7E5;">
+                        <div style="width:{eq_pct}%;background:{CRIMSON};transition:width 0.15s ease;"></div>
+                        <div style="width:{goi_pct}%;background:{SLATE};transition:width 0.15s ease;"></div>
+                        <div style="width:{corp_pct}%;background:{TAUPE};transition:width 0.15s ease;"></div>
+                    </div>
+                    <div style="font-size:0.73rem;color:#777777;margin-top:0.38rem;">
+                        EPFO workbook Scenarios A–G hold Corporate Bonds (AAA) at 20% and auto-adjust Government Securities (75% SDL / 25% IGB) so Total Debt always equals 100% − Equity. Drag the Corporate Bonds slider to customize the debt split.
+                    </div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+
             with st.expander("Advanced Capital-Market, Cash-Flow & Rebalancing Assumptions", expanded=False):
                 a1, a2, a3, a4 = st.columns(4)
                 with a1:
@@ -135,14 +173,47 @@ def render_allocation_simulator(inputs: EPFModelInputs, presentation: bool = Fal
                 with b3:
                     enable_eq_res = st.checkbox("Apply Equalisation Reserve (5% Cap)", value=False)
 
+            staged_signature = (
+                eq_pct,
+                corp_pct,
+                int(horizon_yrs),
+                int(n_paths),
+                int(seed_val),
+                method_mode,
+                round(float(erp_pct), 4),
+                round(float(eq_vol_pct), 4),
+                round(float(y10_anc_pct), 4),
+                round(float(rho_ey), 4),
+                round(float(init_corp_lcr), 4),
+                round(float(contrib_mult), 4),
+                round(float(wd_mult), 4),
+                round(float(infl_pct), 4),
+                reb_rule,
+                bool(midyear_irr),
+                bool(enable_eq_res),
+            )
+            has_pending = (
+                "active_sim_signature" in st.session_state
+                and st.session_state["active_sim_signature"] != staged_signature
+            )
+
             btn_col1, btn_col2 = st.columns([1.4, 3.6], vertical_alignment="center")
             with btn_col1:
-                run_clicked = st.form_submit_button("RUN SIMULATION", type="primary", use_container_width=True)
+                run_clicked = st.button("RUN SIMULATION", key="run_allocation_sim_btn", type="primary", use_container_width=True)
             with btn_col2:
-                st.caption(
-                    "Executes exact vectorized simulation with Common Random Numbers against the 11% Equity / 89% Debt benchmark. "
-                    "Changes take effect only when RUN SIMULATION is clicked."
-                )
+                if has_pending:
+                    st.markdown(
+                        f'<div style="font-size:0.82rem;color:{CRIMSON};font-weight:500;">'
+                        f'Staged mix updated to <strong>{eq_pct}% Equity / {total_debt_pct}% Debt</strong> '
+                        f'(G-Sec/SDL {goi_pct}% · Corporate {corp_pct}%). Click <strong>RUN SIMULATION</strong> to recompute.'
+                        f'</div>',
+                        unsafe_allow_html=True,
+                    )
+                else:
+                    st.caption(
+                        f"Executes exact vectorized simulation ({n_paths:,} CRN paths) against the 11% Equity / 89% Debt benchmark. "
+                        "Monte Carlo recomputes only when RUN SIMULATION is clicked."
+                    )
 
         # Map model specification toggle
         shock_model = "normal"
@@ -156,8 +227,6 @@ def render_allocation_simulator(inputs: EPFModelInputs, presentation: bool = Fal
             debt_basis = "full_mtm"
 
         if run_clicked or "active_sim_result" not in st.session_state:
-            st.session_state["sim_eq_pct"] = eq_pct
-            st.session_state["sim_corp_pct"] = corp_pct
             cfg = SimulationConfig(
                 n_paths=int(n_paths),
                 seed=int(seed_val),
@@ -189,6 +258,9 @@ def render_allocation_simulator(inputs: EPFModelInputs, presentation: bool = Fal
             st.session_state["active_sim_result"] = target_res
             st.session_state["active_sim_bench"] = bench_res
             st.session_state["active_sim_config"] = cfg
+            st.session_state["active_sim_signature"] = staged_signature
+            if run_clicked:
+                st.rerun()
 
         target: StrategySimResult = st.session_state["active_sim_result"]
         bench: StrategySimResult = st.session_state["active_sim_bench"]

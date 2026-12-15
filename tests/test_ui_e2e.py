@@ -16,17 +16,30 @@ def test_all_eight_pages_render_and_interact_cleanly():
     # 1. Executive Overview rendered
     assert any("Executive Overview" in m.value for m in at.markdown)
 
-    # 2. Navigate to Allocation Simulator, select 25% preset, run simulation & save scenario
+    # 2. Navigate to Allocation Simulator, verify live auto-balanced debt split & edge bounds
     at.sidebar.radio[0].set_value("2. Allocation Simulator").run()
     assert not at.exception, f"Allocation Simulator initial load exception: {at.exception}"
+
+    # Click 11% / 89% benchmark preset -> Equity 11%, Total Debt 89% (G-Sec/SDL 69%, Corporate AAA 20%)
+    btn_11 = [b for b in at.button if "11% / 89%" in b.label][0]
+    btn_11.click().run()
+    assert not at.exception, f"Preset 11% click exception: {at.exception}"
+    assert any("G-Sec / SDL (Auto):</strong> 69%" in m.value and "Corporate AAA:</strong> 20%" in m.value for m in at.markdown)
+
+    # Test high-equity clamping (90% Equity -> Corporate clamps to 10%, 100% Equity -> disabled Corporate slider cleanly)
+    at.slider(key="sim_eq_pct").set_value(90).run()
+    assert not at.exception, f"90% Equity clamping exception: {at.exception}"
+    assert at.session_state["sim_corp_pct"] == 10
+    at.slider(key="sim_eq_pct").set_value(100).run()
+    assert not at.exception, f"100% Equity edge case exception: {at.exception}"
 
     # Click 25% / 75% quick-selection preset
     btn_25 = [b for b in at.button if "25% / 75%" in b.label][0]
     btn_25.click().run()
     assert not at.exception, f"Preset 25% click exception: {at.exception}"
 
-    # Submit RUN SIMULATION form
-    at.button(key="FormSubmitter:allocation_sim_form-RUN SIMULATION").click().run()
+    # Click RUN SIMULATION button
+    at.button(key="run_allocation_sim_btn").click().run()
     assert not at.exception, f"RUN SIMULATION exception: {at.exception}"
     assert abs(at.session_state["active_sim_result"].equity_weight - 0.25) < 1e-6
 
