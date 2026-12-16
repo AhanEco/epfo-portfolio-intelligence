@@ -106,7 +106,7 @@ def render_allocation_simulator(inputs: EPFModelInputs, presentation: bool = Fal
                     "Simulation Horizon",
                     options=[10, 15, 25, 35, 45],
                     index=4,
-                    format_func=lambda y: f"{y} Years (2026–{2025+y})",
+                    format_func=lambda y: f"Aug 2026–{2025+y} ({y}Y)",
                 )
                 n_paths = st.selectbox("Monte Carlo Paths", options=[2000, 5000, 10000, 20000], index=2)
 
@@ -115,10 +115,10 @@ def render_allocation_simulator(inputs: EPFModelInputs, presentation: bool = Fal
                 method_mode = st.selectbox(
                     "Model Specification",
                     options=[
-                        "Validated Baseline (Gaussian · Accrual Debt)",
-                        "Extension: Full-MTM Debt (D_mod = 7.975)",
-                        "Extension: Student-t Fat Tails (df = 5)",
-                        "Extension: GARCH(1,1)-t + Full-MTM Debt",
+                        "Revised Aug-2026 (2-State MS-t · Accrual Debt)",
+                        "Extension: MS-t + Full-MTM Debt (D_mod = 7.975)",
+                        "Extension: Constant-Vol Student-t (df = 4.90)",
+                        "Legacy Pre-Revision (Dec-2025 Gaussian · Annual)",
                     ],
                     index=0,
                 )
@@ -160,14 +160,24 @@ def render_allocation_simulator(inputs: EPFModelInputs, presentation: bool = Fal
                     y10_anc_pct = st.number_input("Long-Run 10Y IGB Anchor (%)", min_value=3.0, max_value=12.0, value=round(inputs.y10_anchor_base * 100, 2), step=0.25)
                     rho_ey = st.number_input("Equity / Yield Correlation (ρ)", min_value=-0.80, max_value=0.80, value=round(inputs.rho_eq_y, 3), step=0.05)
                 with a3:
-                    init_corp_lcr = st.number_input("Initial Corpus (₹ Lakh Cr)", min_value=5.0, max_value=100.0, value=round(inputs.opening_total / 1e5, 3), step=0.5)
+                    init_corp_lcr = st.number_input("Initial Corpus (₹ Lakh Cr)", min_value=5.0, max_value=100.0, value=round(inputs.opening_aug26_total / 1e5, 3), step=0.5)
                     contrib_mult = st.number_input("Contribution Scale (×)", min_value=0.5, max_value=1.5, value=1.0, step=0.05)
                 with a4:
                     wd_mult = st.number_input("Withdrawal Scale (×)", min_value=0.5, max_value=2.0, value=1.0, step=0.05)
                     infl_pct = st.number_input("Illustrative CPI Inflation (%)", min_value=1.0, max_value=12.0, value=4.5, step=0.25)
                 b1, b2, b3 = st.columns(3)
                 with b1:
-                    reb_rule = st.selectbox("Rebalancing Rule", options=["annual", "tolerance_band", "none"], format_func=lambda x: {"annual": "Annual to Target", "tolerance_band": "Tolerance Band (±2.5%)", "none": "Buy & Hold (Contributions Only)"}[x])
+                    reb_rule = st.selectbox(
+                        "Rebalancing Rule",
+                        options=["dynamic_gradual", "annual", "tolerance_band", "none"],
+                        index=0,
+                        format_func=lambda x: {
+                            "dynamic_gradual": "Dynamic & Gradual Active (±1.5% Corridor)",
+                            "annual": "Rigid Annual 100% Reset",
+                            "tolerance_band": "Tolerance Band (±2.5%)",
+                            "none": "No Rebalancing (Pure Drift)",
+                        }[x],
+                    )
                 with b2:
                     midyear_irr = st.checkbox("Use Mid-Year XIRR Timing (Extension)", value=False)
                 with b3:
@@ -216,22 +226,28 @@ def render_allocation_simulator(inputs: EPFModelInputs, presentation: bool = Fal
                     )
 
         # Map model specification toggle
-        shock_model = "normal"
+        start_mode = "aug26"
+        shock_model = "ms_t"
         debt_basis = "accrual"
-        if "Full-MTM" in method_mode and "GARCH" not in method_mode:
+        eff_reb = reb_rule
+        eff_init_cr = float(init_corp_lcr) * 1e5
+        if "Full-MTM" in method_mode:
             debt_basis = "full_mtm"
-        elif "Student-t" in method_mode:
+        elif "Constant-Vol Student-t" in method_mode:
             shock_model = "student_t"
-        elif "GARCH" in method_mode:
-            shock_model = "garch_t"
-            debt_basis = "full_mtm"
+        elif "Legacy Pre-Revision" in method_mode:
+            start_mode = "dec25"
+            shock_model = "normal"
+            eff_reb = "annual"
+            if abs(float(init_corp_lcr) - round(inputs.opening_aug26_total / 1e5, 3)) < 1e-3:
+                eff_init_cr = inputs.opening_total
 
         if run_clicked or "active_sim_result" not in st.session_state:
             cfg = SimulationConfig(
                 n_paths=int(n_paths),
                 seed=int(seed_val),
                 horizon_years=int(horizon_yrs),
-                initial_corpus_cr=float(init_corp_lcr) * 1e5,
+                initial_corpus_cr=eff_init_cr,
                 erp=float(erp_pct) / 100.0,
                 eq_vol=float(eq_vol_pct) / 100.0,
                 dy_vol=inputs.dy_vol_base,
@@ -241,10 +257,12 @@ def render_allocation_simulator(inputs: EPFModelInputs, presentation: bool = Fal
                 contrib_multiplier=float(contrib_mult),
                 withdrawal_multiplier=float(wd_mult),
                 inflation_rate=float(infl_pct) / 100.0,
+                start_date_mode=start_mode,
                 shock_model=shock_model,
                 debt_basis=debt_basis,
                 midyear_irr=bool(midyear_irr),
-                rebalance_rule=reb_rule,
+                rebalance_rule=eff_reb,
+                rebalance_threshold=0.015 if eff_reb == "dynamic_gradual" else 0.025,
                 equalisation_config=EqualisationReserveConfig() if enable_eq_res else None,
             )
             with st.spinner(f"Simulating {cfg.n_paths:,} Common-Random-Number paths across {cfg.horizon_years} years..."):
@@ -266,12 +284,13 @@ def render_allocation_simulator(inputs: EPFModelInputs, presentation: bool = Fal
         bench: StrategySimResult = st.session_state["active_sim_bench"]
         active_cfg: SimulationConfig = st.session_state["active_sim_config"]
 
-        # Explicit extension / governance label if non-baseline assumptions active
+        # Explicit extension / governance label if non-standard specification active
         if not active_cfg.is_baseline_methodology:
+            tag = "Legacy Pre-Revision Workbook Baseline" if active_cfg.is_legacy_workbook_baseline else "Proposed Extension / Custom Specification Active"
             st.markdown(
-                f'<div class="epfo-caveat"><b>Proposed Extension Active:</b> Shock model = <b>{active_cfg.shock_model}</b>, '
-                f'Debt accounting = <b>{active_cfg.debt_basis}</b>, IRR timing = <b>{"Mid-Year XIRR" if active_cfg.midyear_irr else "Discrete EOY"}</b>, '
-                f'Rebalancing = <b>{active_cfg.rebalance_rule}</b>. Results extend beyond the static workbook baseline.</div>',
+                f'<div class="epfo-caveat"><b>{tag}:</b> Start = <b>{active_cfg.start_date_mode.upper()}</b>, '
+                f'Shock model = <b>{active_cfg.shock_model}</b>, Debt accounting = <b>{active_cfg.debt_basis}</b>, '
+                f'Rebalancing = <b>{active_cfg.rebalance_rule}</b>.</div>',
                 unsafe_allow_html=True,
             )
 
@@ -479,11 +498,17 @@ def render_allocation_simulator(inputs: EPFModelInputs, presentation: bool = Fal
             with t4:
                 tr_reb_rule = st.selectbox(
                     "Post-Transition Rebalancing",
-                    options=["annual", "tolerance_band", "none"],
-                    format_func=lambda x: {"annual": "Annual to Target", "tolerance_band": "Tolerance Band", "none": "None (Drift)"}[x],
+                    options=["dynamic_gradual", "annual", "tolerance_band", "none"],
+                    index=0,
+                    format_func=lambda x: {
+                        "dynamic_gradual": "Dynamic Active Corridor",
+                        "annual": "Rigid Annual Reset",
+                        "tolerance_band": "Tolerance Band",
+                        "none": "None (Pure Drift)",
+                    }[x],
                 )
             with t5:
-                tr_reb_thresh = st.slider("Rebalancing Band (±%)", min_value=1.0, max_value=7.5, value=2.5, step=0.5)
+                tr_reb_thresh = st.slider("Rebalancing Band (±%)", min_value=1.0, max_value=7.5, value=1.5, step=0.5)
 
             run_tr = st.form_submit_button("RUN TRANSITION COMPARISON", type="primary")
 
@@ -497,6 +522,8 @@ def render_allocation_simulator(inputs: EPFModelInputs, presentation: bool = Fal
                 dy_vol=inputs.dy_vol_base,
                 y10_anchor=inputs.y10_anchor_base,
                 rho_eq_y=inputs.rho_eq_y,
+                start_date_mode="aug26",
+                shock_model="ms_t",
                 rebalance_rule=tr_reb_rule,
                 rebalance_threshold=tr_reb_thresh / 100.0,
             )

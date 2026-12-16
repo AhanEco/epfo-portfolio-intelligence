@@ -85,9 +85,10 @@ def render_sidebar() -> Tuple[str, bool]:
         st.markdown(
             """
             <div style="margin-top:1.3rem;padding-top:0.75rem;border-top:1px solid #EAE7E5;font-size:0.69rem;color:#777777;line-height:1.45;">
-                <b>Source Baseline:</b> EPF_Quantitative_Validation.xlsx<br>
-                <b>RNG:</b> PCG64 (Common Random Numbers)<br>
-                <b>Status:</b> Reconciled (MAE 1.67 bps)
+                <b>Cut-Off:</b> 31 Aug 2026 (Zero Look-Ahead)<br>
+                <b>Equity Model:</b> 2-State MS-t (ν = 9.29)<br>
+                <b>Rebalancing:</b> Dynamic Gradual (±1.5%)<br>
+                <b>Grid:</b> Settings S1–S16 (S17 Removed)
             </div>
             """,
             unsafe_allow_html=True,

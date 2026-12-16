@@ -49,7 +49,7 @@ def get_inputs() -> EPFModelInputs:
 
 @st.cache_data(show_spinner=False)
 def get_baseline_bundle(_inputs: EPFModelInputs):
-    """Pre-compute validated 10,000-path baseline (11% BM & 20% Ref) + deterministic cohort."""
+    """Pre-compute revised Aug-2026 10,000-path MS-t & Dynamic Gradual suite (11% BM & 20% Ref)."""
     cfg = SimulationConfig(
         n_paths=10000,
         seed=_inputs.seed_default,
@@ -60,6 +60,10 @@ def get_baseline_bundle(_inputs: EPFModelInputs):
         y10_anchor=_inputs.y10_anchor_base,
         kappa=_inputs.kappa,
         rho_eq_y=_inputs.rho_eq_y,
+        start_date_mode="aug26",
+        shock_model="ms_t",
+        rebalance_rule="dynamic_gradual",
+        rebalance_threshold=0.015,
     )
     alt_20, bench_11, _ = run_single_allocation_suite(
         _inputs, cfg, equity_weight=0.20, corp_weight=0.20, label="20% Equity / 80% Debt"
@@ -70,10 +74,10 @@ def get_baseline_bundle(_inputs: EPFModelInputs):
 
 @st.cache_data(show_spinner=False)
 def get_validation_bundle(_inputs: EPFModelInputs):
-    """Compute data-quality audit, econometric tests, and baseline workbook reconciliation."""
+    """Compute data-quality audit, Aug-2026 econometric tests (5-model MLE), and legacy workbook reconciliation."""
     audit = audit_data_quality(_inputs)
     econ = run_econometric_diagnostics(_inputs)
-    rec = reconcile_baseline_against_workbook(_inputs, n_paths=10000, seed=_inputs.seed_default)
+    rec = reconcile_baseline_against_workbook(_inputs, n_paths=10000, seed=_inputs.legacy_seed)
     return audit, econ, rec
 
 
@@ -126,7 +130,7 @@ def main() -> None:
     if presentation:
         st.markdown('<div class="epfo-presentation">', unsafe_allow_html=True)
 
-    with st.spinner("Initialising reconciled EPFO baseline engine..."):
+    with st.spinner("Initialising revised Aug-2026 MS-t & Dynamic Rebalancing engine..."):
         bench_11, alt_20, cohort_base, base_cfg = get_baseline_bundle(inputs)
 
     # Determine topbar status context
@@ -135,7 +139,7 @@ def main() -> None:
     active_scen_label = (
         f"{active_res.equity_weight*100:.0f}% Eq / {(1-active_res.equity_weight)*100:.0f}% Debt ({active_cfg.horizon_years}Y)"
         if active_res is not None
-        else "11% Eq Benchmark · Base 2026–2070"
+        else "11% BM vs 20% Eq · Aug 2026–2070"
     )
 
     def _trigger_pdf():
@@ -146,7 +150,7 @@ def main() -> None:
         model_version=inputs.model_version,
         active_scenario=active_scen_label,
         is_baseline_method=active_cfg.is_baseline_methodology,
-        sim_status="Reconciled",
+        sim_status="Aug-2026 MS-t Active",
         pdf_bytes=st.session_state.get("board_pdf_bytes"),
         on_generate_pdf=_trigger_pdf,
     )

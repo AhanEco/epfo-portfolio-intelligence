@@ -21,33 +21,40 @@ def solve_irr_robust(
     net_flows: np.ndarray,
     cT: np.ndarray,
     midyear: bool = False,
+    times: np.ndarray | None = None,
 ) -> tuple[np.ndarray, int, int]:
-    """Compute money-weighted IRR for N simulated paths simultaneously.
+    """Compute money-weighted IRR / exact fractional-time XIRR for N simulated paths.
 
     Cash-flow sign convention (from fund investor perspective):
       t = 0: -c0 (opening corpus committed)
-      t = 1..T: -(Contributions_t - Withdrawals_t) = -net_flows[:, t-1]
-      t = T: +cT (terminal corpus)
+      t = times[k]: -(Contributions_k - Withdrawals_k) = -net_flows[:, k]
+      t = times[-1]: +cT (terminal corpus)
 
     Returns `(irr_array, brent_fallback_count, non_convergent_count)`.
     """
     N, T = net_flows.shape
-    t_idx = np.arange(1, T + 1, dtype=float)
-    exp_f = t_idx - 0.5 if midyear else t_idx
+    if times is not None:
+        t_arr = np.asarray(times, dtype=float)
+        T_end = float(t_arr[-1])
+        exp_f = np.maximum(0.0, t_arr - 0.5) if midyear else t_arr
+    else:
+        t_arr = np.arange(1, T + 1, dtype=float)
+        T_end = float(T)
+        exp_f = t_arr - 0.5 if midyear else t_arr
 
     r = np.full(N, 0.08, dtype=float)
-    for _ in range(25):
-        one_r = 1.0 + r[:, None]
-        disc_f = one_r ** (-exp_f[None, :])
-        disc_T = (1.0 + r) ** (-T)
+    for _ in range(30):
+        one_r = np.maximum(1.0 + r, 1e-4)
+        disc_f = one_r[:, None] ** (-exp_f[None, :])
+        disc_T = one_r ** (-T_end)
         f = -c0 - np.sum(net_flows * disc_f, axis=1) + cT * disc_T
-        df = np.sum(net_flows * exp_f[None, :] * disc_f, axis=1) / (1.0 + r) - T * cT * disc_T / (1.0 + r)
+        df = np.sum(net_flows * exp_f[None, :] * disc_f, axis=1) / one_r - T_end * cT * disc_T / one_r
         step = np.clip(np.where(np.abs(df) > 1e-14, f / df, 0.0), -0.15, 0.15)
         r = np.clip(r - step, -0.50, 0.80)
         if np.max(np.abs(step)) < 1e-11:
             break
 
-    f_final = -c0 - np.sum(net_flows * ((1.0 + r[:, None]) ** (-exp_f[None, :])), axis=1) + cT * ((1.0 + r) ** (-T))
+    f_final = -c0 - np.sum(net_flows * ((1.0 + r[:, None]) ** (-exp_f[None, :])), axis=1) + cT * ((1.0 + r) ** (-T_end))
     bad = np.where((np.abs(f_final) > 1e-2) | (r < -0.25) | (r > 0.45) | (~np.isfinite(r)))[0]
 
     still_bad = 0
@@ -56,7 +63,7 @@ def solve_irr_robust(
         cT_i = float(cT[idx])
 
         def _npv(x: float) -> float:
-            return float(-c0 - np.sum(nf_i * ((1.0 + x) ** (-exp_f))) + cT_i * ((1.0 + x) ** (-T)))
+            return float(-c0 - np.sum(nf_i * ((1.0 + x) ** (-exp_f))) + cT_i * ((1.0 + x) ** (-T_end)))
 
         grid = np.linspace(-0.25, 0.45, 71)
         vals = [_npv(g) for g in grid]

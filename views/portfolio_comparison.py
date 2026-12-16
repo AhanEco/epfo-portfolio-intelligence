@@ -42,11 +42,19 @@ def render_portfolio_comparison(inputs: EPFModelInputs, presentation: bool = Fal
         with c_top1:
             n_strats = st.slider("Strategies to Compare", min_value=2, max_value=6, value=6)
         with c_top2:
-            horizon_yrs = st.selectbox("Horizon", options=[25, 45], index=1, format_func=lambda y: f"2026–{2025+y} ({y}Y)")
+            horizon_yrs = st.selectbox("Horizon", options=[25, 45], index=1, format_func=lambda y: f"Aug 2026–{2025+y} ({y}Y)")
         with c_top3:
             n_paths = st.selectbox("Monte Carlo Paths", options=[5000, 10000], index=1)
         with c_top4:
-            debt_mode = st.selectbox("Debt Valuation Basis", options=["accrual", "full_mtm"], format_func=lambda x: "Accrual (Baseline)" if x == "accrual" else "Full-MTM (Extension)")
+            spec_mode = st.selectbox(
+                "Engine Specification",
+                options=[
+                    "Revised Aug-2026 (MS-t · Dynamic)",
+                    "Extension: MS-t + Full-MTM Debt",
+                    "Legacy Baseline (Dec-2025 Gaussian)",
+                ],
+                index=0,
+            )
 
         cols = st.columns(n_strats)
         strat_inputs = []
@@ -79,15 +87,21 @@ def render_portfolio_comparison(inputs: EPFModelInputs, presentation: bool = Fal
         )
 
     if run_cmp or "cmp_results" not in st.session_state:
+        is_legacy = "Legacy" in spec_mode
+        debt_mode = "full_mtm" if "Full-MTM" in spec_mode else "accrual"
         cfg = SimulationConfig(
             n_paths=int(n_paths),
-            seed=inputs.seed_default,
+            seed=inputs.legacy_seed if is_legacy else inputs.seed_default,
             horizon_years=int(horizon_yrs),
             erp=inputs.erp_base,
             eq_vol=inputs.eq_vol_base,
             dy_vol=inputs.dy_vol_base,
             y10_anchor=inputs.y10_anchor_base,
             rho_eq_y=inputs.rho_eq_y,
+            start_date_mode="dec25" if is_legacy else "aug26",
+            shock_model="normal" if is_legacy else "ms_t",
+            rebalance_rule="annual" if is_legacy else "dynamic_gradual",
+            rebalance_threshold=0.015,
             debt_basis=debt_mode,
         )
         with st.spinner(f"Simulating {n_strats} strategies across {cfg.n_paths:,} shared Common-Random-Number paths..."):

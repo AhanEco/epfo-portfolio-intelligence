@@ -20,11 +20,12 @@ def render_executive_overview(
     presentation: bool = False,
 ) -> None:
     render_page_header(
-        kicker="Section 01 · Board Briefing",
+        kicker="Section 01 · Board Briefing (Revised Aug 2026 Model)",
         title="Executive Overview",
         description=(
-            "Authoritative baseline position of the Employees’ Provident Fund (EPF) reconciled against "
-            "EPF_Quantitative_Validation.xlsx (10,000 Common-Random-Number paths, 2026–2070 horizon)."
+            "Revised EPF baseline anchored to 31 August 2026 (zero look-ahead bias) using 2-State Markov "
+            "Regime-Switching Student-t (MS-t) equity shocks and Dynamic Gradual Active Rebalancing "
+            "(10,000 Common-Random-Number paths, Aug 2026–2070, clean Settings S1–S16 framework)."
         ),
     )
 
@@ -38,9 +39,9 @@ def render_executive_overview(
                 "emphasis": True,
             },
             {
-                "label": "Starting Corpus (End-2025)",
-                "value": f"₹{inputs.opening_total / 1e5:.2f} L Cr",
-                "sub": f"Eq ₹{inputs.opening_equity/1e5:.2f} · Debt ₹{(inputs.opening_corp+inputs.opening_goi)/1e5:.2f} L Cr",
+                "label": "Starting Corpus (Aug 2026)",
+                "value": f"₹{inputs.opening_aug26_total / 1e5:.2f} L Cr",
+                "sub": f"Rolled from End-2025 ₹{inputs.opening_total/1e5:.2f} L Cr (Jan–Aug Eq {inputs.realized_8m_nifty_ret*100:+.1f}%)",
             },
             {
                 "label": "Projected 2070 Corpus (Median)",
@@ -48,7 +49,7 @@ def render_executive_overview(
                 "sub": f"5th–95th: ₹{baseline_11.terminal_corpus_p05_lcr:.1f}–₹{baseline_11.terminal_corpus_p95_lcr:.1f} L Cr",
             },
             {
-                "label": "Expected Portfolio IRR (11% Eq)",
+                "label": "Expected Portfolio XIRR (11% Eq)",
                 "value": f"{baseline_11.mean_irr * 100:.2f}%",
                 "sub": f"20% Eq Ref: {alt_20.mean_irr*100:.2f}% (<span class='epfo-delta-pos'>{(alt_20.mean_irr-baseline_11.mean_irr)*10000:+.0f} bps</span>)",
                 "emphasis": True,
@@ -62,12 +63,12 @@ def render_executive_overview(
             {
                 "label": "Annual Return Volatility",
                 "value": f"{baseline_11.annualised_vol * 100:.2f}%",
-                "sub": f"IRR SD across trials: {baseline_11.sd_irr * 100:.2f}%",
+                "sub": f"XIRR SD: {baseline_11.sd_irr * 100:.2f}% · 2-State MS-t (ν = 9.29)",
             },
             {
-                "label": "95th-Pct Max Drawdown (Accrual)",
-                "value": f"{baseline_11.mdd_p95 * 100:.2f}%",
-                "sub": "Book debt only; Full-MTM ≈ 8.1% yr-end",
+                "label": "95th-Pct Max Drawdown (20% Ref)",
+                "value": f"{alt_20.mdd_p95 * 100:.1f}%",
+                "sub": f"11% BM: {baseline_11.mdd_p95*100:.1f}% · Active Turn: {alt_20.mean_turnover*100:.2f}%/yr",
             },
             {
                 "label": "Net-Flow Crossover Year",
@@ -75,9 +76,9 @@ def render_executive_overview(
                 "sub": f"Peak corpus {cohort_base.peak_corpus_year} (₹{cohort_base.peak_corpus_lakh_cr:.1f} L Cr)",
             },
             {
-                "label": "Coupon Liquidity Coverage",
-                "value": f"Through {(cohort_base.coupon_breach_year or 2054) - 1}",
-                "sub": f"Pre-2050 shortfall prob: {baseline_11.prob_coupon_shortfall_pre_2050*100:.1f}%",
+                "label": "Aug 2026 Yield & Regime State",
+                "value": f"{inputs.igb_curve_aug26[1]*100:.2f}% 10Y",
+                "sub": f"Filtered Calm State: {(1-inputs.mst_params['aug26_p_stress'])*100:.1f}% · Coupons thru {(cohort_base.coupon_breach_year or 2054)-1}",
             },
         ],
         cols=4,
@@ -126,29 +127,28 @@ def render_executive_overview(
         f"""
         <div class="epfo-obs-grid">
             <div class="epfo-obs-card">
-                <div class="epfo-obs-title">Long-Horizon Return Trade-Off</div>
+                <div class="epfo-obs-title">Revised Aug-2026 MS-t Return Trade-Off</div>
                 <div class="epfo-obs-body">
-                    Under the reconciled Base calibration (4.0% ERP, 18.4% equity vol, 7.04% 10Y anchor), moving from 11% to 20%
-                    equity lifts expected 2026–2070 IRR from <b>{baseline_11.mean_irr*100:.2f}%</b> to <b>{alt_20.mean_irr*100:.2f}%</b>
-                    ({delta_bps:+.0f} bps). On paired Common-Random-Number paths, 20% equity outperforms on <b>{p_ahead:.1f}%</b> of trials
+                    Under the zero look-ahead August 2026 Base calibration (4.0% ERP, 18.4% long-run MS-t vol, 7.04% 10Y anchor),
+                    phasing from 11% to 20% equity lifts expected Aug 2026–2070 XIRR from <b>{baseline_11.mean_irr*100:.2f}%</b> to
+                    <b>{alt_20.mean_irr*100:.2f}%</b> ({delta_bps:+.0f} bps), outperforming on <b>{p_ahead:.1f}%</b> of paired CRN paths
                     (conditional gain <b>+{gain_pp:.2f} pp</b> vs. conditional shortfall <b>{loss_pp:.2f} pp</b>).
                 </div>
             </div>
             <div class="epfo-obs-card neutral">
-                <div class="epfo-obs-title">Demographic Liquidity Horizon</div>
+                <div class="epfo-obs-title">Dynamic &amp; Gradual Active Rebalancing</div>
                 <div class="epfo-obs-body">
-                    Deterministic cohort projections (reconciled to &lt;10<sup>−8</sup> ₹ Cr) indicate annual withdrawals overtake
-                    contributions in <b>{cohort_base.first_negative_net_flow_year}</b>, while approximate debt coupons sustain net
-                    cash liquidity through <b>{(cohort_base.coupon_breach_year or 2054)-1}</b>. Corpus peaks near <b>{cohort_base.peak_corpus_year}</b>
-                    at <b>₹{cohort_base.peak_corpus_lakh_cr:.1f} lakh crore</b> before entering structured demographic run-off.
+                    Using a 5-year glidepath (13% → 15% → 17% → 18.5% → 20%) with cash-flow-first routing and a ±1.5% active corridor
+                    keeps average forced annual trading turnover to just <b>{alt_20.mean_turnover*100:.2f}%/yr</b> (~88% lower than rigid annual
+                    resets) while cutting 1-in-20 worst drawdown sharply relative to pure drift.
                 </div>
             </div>
             <div class="epfo-obs-card neutral">
-                <div class="epfo-obs-title">Accrual vs. Economic Market Risk</div>
+                <div class="epfo-obs-title">Stationary Fat-Tailed Regime Risk (MS-t)</div>
                 <div class="epfo-obs-body">
-                    Modeled 95th-percentile drawdown at 11% equity is <b>{baseline_11.mdd_p95*100:.2f}%</b> strictly because 89% debt
-                    is held on accrual at book value and sampled at year-end. Under Full-MTM economic valuation (modified duration 7.975),
-                    the status-quo debt book carries ~8.1% year-end (14.8% intra-year) severe drawdown; zero modeled accrual drawdown is not zero economic risk.
+                    Replacing failed Gaussian shocks (JB p = 1.3×10<sup>−41</sup>) and near-unit-root GARCH(1,1)-t (α+β = 0.9825) with
+                    strictly stationary 2-State MS-t (Calm 14.0% / Stress 26.6%, ν = 9.29) yields more conservative tail drawdown estimates
+                    (<b>{alt_20.mdd_p95*100:.1f}%</b> at 20% equity on book debt; Full-MTM duration 7.975 available in Simulator).
                 </div>
             </div>
             <div class="epfo-obs-card">

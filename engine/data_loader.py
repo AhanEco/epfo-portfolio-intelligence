@@ -24,15 +24,23 @@ class EPFModelInputs:
     """Immutable container for all validated parameters loaded from the source workbook."""
 
     workbook_path: str
-    model_version: str = "EPF-PI v2.4 (Validated Baseline)"
+    model_version: str = "EPF-PI v3.0 (Aug 2026 MS-t · Dynamic)"
+    cutoff_date: str = "2026-08-31"
 
-    # Opening portfolio (end-2025, Rs crore, Policy Comparison Policy A)
+    # Opening portfolio (end-2025 legacy workbook book, Rs crore, Policy Comparison Policy A)
     opening_equity: float = 0.0
     opening_corp: float = 0.0
     opening_goi: float = 0.0
     opening_total: float = 0.0
     opening_corp_carry: float = 0.0
     opening_goi_carry: float = 0.0
+
+    # Opening portfolio rolled forward to August 31, 2026 (actual Jan-Aug 2026 market history, zero look-ahead)
+    opening_aug26_equity: float = 0.0
+    opening_aug26_corp: float = 0.0
+    opening_aug26_goi: float = 0.0
+    opening_aug26_total: float = 0.0
+    realized_8m_nifty_ret: float = 0.0
 
     # Baseline calibration parameters (Scenario Inputs 10K / EPF Projections)
     erp_base: float = 0.04
@@ -51,13 +59,35 @@ class EPFModelInputs:
     yield_floor: float = 0.02
     blended_duration: float = 7.975
     current_10y_epf_sheet: float = 0.06765  # Aug-2026 figure in EPF Projections!B236
-    seed_default: int = 20260930
+    seed_default: int = 20260831            # Unified Aug-2026 revised simulation seed
+    legacy_seed: int = 20260930             # Pre-revision workbook seed for audit reconciliation
     trials_default: int = 10000
 
-    # Dec-2025 opening yield curves
+    # Dec-2025 legacy opening yield curves (retained for pre-revision reconciliation)
     igb_curve_0: tuple = (0.06308, 0.06588, 0.06990)  # 5Y, 10Y, 15Y
     sdl_curve_0: tuple = (0.06808, 0.07088, 0.07490)
     aaa_curve_0: tuple = (0.070977, 0.073012, 0.074468)
+
+    # August 31, 2026 observed yield curves (Consolidated Markets Row 333, zero look-ahead)
+    igb_curve_aug26: tuple = (0.06352, 0.06765, 0.06978)
+    sdl_curve_aug26: tuple = (0.06852, 0.07265, 0.07478)
+    aaa_curve_aug26: tuple = (0.06952, 0.07365, 0.07578)
+
+    # 2-State Hamilton Markov Regime-Switching Student-t (MS-t) MLE parameters (Jun 1999 - Aug 2026, N=326)
+    mst_params: Dict[str, float] = field(default_factory=lambda: {
+        "sigma0_ann": 0.1398,
+        "sigma1_ann": 0.2655,
+        "sigma_unc_ann": 0.2130,
+        "k0": 0.6564,
+        "k1": 1.2464,
+        "p00": 0.9895,
+        "p11": 0.9898,
+        "pi0": 0.4928,
+        "pi1": 0.5072,
+        "nu": 9.291,
+        "const_t_nu": 4.903,
+        "aug26_p_stress": 0.0502,
+    })
 
     # Cohort model parameters (EPF Projections D1:D4, J1:J3)
     cohort_seed_2010: float = 7000.0
@@ -88,10 +118,23 @@ class EPFModelInputs:
         return w5 * (igb5 - igb10) + w15 * (igb15 - igb10)
 
     @property
+    def avg_tenor_offset_aug26(self) -> float:
+        w5, _, w15 = self.tenor_weights
+        igb5, igb10, igb15 = self.igb_curve_aug26
+        return w5 * (igb5 - igb10) + w15 * (igb15 - igb10)
+
+    @property
     def dec2025_blended_aaa(self) -> float:
         w5, w10, w15 = self.tenor_weights
         a5, a10, a15 = self.aaa_curve_0
         return w5 * a5 + w10 * a10 + w15 * a15
+
+    @property
+    def sensitivity_wb_clean(self) -> pd.DataFrame:
+        """Settings Base + S1-S16 only (duplicate Setting 17 removed)."""
+        if self.sensitivity_wb.empty:
+            return self.sensitivity_wb
+        return self.sensitivity_wb[self.sensitivity_wb["Setting"] != "17"].copy()
 
 
 def load_epf_inputs(workbook_path: str | Path | None = None) -> EPFModelInputs:
@@ -216,22 +259,61 @@ def load_epf_inputs(workbook_path: str | Path | None = None) -> EPFModelInputs:
         "runoff_2097_total": float(ws_pc["R96"].value or 0.0),
     }
 
+    # 8. Compute exact August 31, 2026 curve & realized Jan-Aug 2026 roll-forward (eliminating look-ahead bias)
+    e0_dec = float(ws_in["B42"].value)
+    c0_dec = float(ws_in["B43"].value)
+    g0_dec = float(ws_in["B44"].value)
+    r_dec = e0_dec + c0_dec + g0_dec
+    yc_0 = float(ws_in["B46"].value)
+    yg_0 = float(ws_in["B47"].value)
+    sdl_sp = float(ws_in["B32"].value)
+    corp_sp = float(ws_in["B33"].value)
+
+    igb_aug26 = (
+        float(cm.loc["2026-08-31", "5Y IGB"]) / 100.0,
+        float(cm.loc["2026-08-31", "10Y IGB"]) / 100.0,
+        float(cm.loc["2026-08-31", "15Y IGB"]) / 100.0,
+    )
+    sdl_aug26 = tuple(y + sdl_sp for y in igb_aug26)
+    aaa_aug26 = tuple(y + corp_sp for y in igb_aug26)
+
+    r_eq_8m = float(cm.loc["2026-08-31", "NIFTY50 TRI"] / cm.loc["2025-12-31", "NIFTY50 TRI"] - 1.0)
+    dt_past = 8.0 / 12.0
+    c26_past = contribs[0] * dt_past
+    wf26_past = wfracs[0] * dt_past
+    rC_8m, rG_8m = yc_0 * dt_past, yg_0 * dt_past
+    H8 = r_eq_8m * e0_dec + rC_8m * c0_dec + rG_8m * g0_dec + 0.5 * c26_past * (r_eq_8m * 0.15 + rC_8m * 0.20 + rG_8m * 0.65)
+    I8 = (r_eq_8m * e0_dec + rC_8m * c0_dec + rG_8m * g0_dec) / r_dec
+    J8 = wf26_past * (r_dec + c26_past + H8) / (1.0 + 0.5 * wf26_past * I8)
+    K8 = r_eq_8m * (e0_dec + 0.5 * c26_past * 0.15 - 0.5 * J8 * (e0_dec / r_dec))
+    L8 = rC_8m * (c0_dec + 0.5 * c26_past * 0.20 - 0.5 * J8 * (c0_dec / r_dec))
+    M8 = rG_8m * (g0_dec + 0.5 * c26_past * 0.65 - 0.5 * J8 * (g0_dec / r_dec))
+    e_aug26 = e0_dec + c26_past * 0.15 + K8 - J8 * (e0_dec / r_dec)
+    c_aug26 = c0_dec + c26_past * 0.20 + L8 - J8 * (c0_dec / r_dec)
+    g_aug26 = g0_dec + c26_past * 0.65 + M8 - J8 * (g0_dec / r_dec)
+    v_aug26 = e_aug26 + c_aug26 + g_aug26
+
     return EPFModelInputs(
         workbook_path=str(wb_path),
-        opening_equity=float(ws_in["B42"].value),
-        opening_corp=float(ws_in["B43"].value),
-        opening_goi=float(ws_in["B44"].value),
+        opening_equity=e0_dec,
+        opening_corp=c0_dec,
+        opening_goi=g0_dec,
         opening_total=float(ws_in["B45"].value),
-        opening_corp_carry=float(ws_in["B46"].value),
-        opening_goi_carry=float(ws_in["B47"].value),
+        opening_corp_carry=yc_0,
+        opening_goi_carry=yg_0,
+        opening_aug26_equity=float(e_aug26),
+        opening_aug26_corp=float(c_aug26),
+        opening_aug26_goi=float(g_aug26),
+        opening_aug26_total=float(v_aug26),
+        realized_8m_nifty_ret=r_eq_8m,
         erp_base=float(ws_in["B26"].value),
         eq_vol_base=float(ws_in["B27"].value),
         dy_vol_base=float(ws_in["B28"].value),
         y10_anchor_base=float(ws_in["B29"].value),
         kappa=float(ws_in["B30"].value),
         rho_eq_y=float(ws_in["B31"].value),
-        sdl_spread_lr=float(ws_in["B32"].value),
-        corp_spread_lr=float(ws_in["B33"].value),
+        sdl_spread_lr=sdl_sp,
+        corp_spread_lr=corp_sp,
         rho_sdl=float(ws_in["B34"].value),
         rho_corp=float(ws_in["B35"].value),
         sdl_share=float(ws_in["B15"].value),
@@ -240,11 +322,15 @@ def load_epf_inputs(workbook_path: str | Path | None = None) -> EPFModelInputs:
         yield_floor=float(ws_in["B39"].value),
         blended_duration=float(ws_epf["B235"].value),
         current_10y_epf_sheet=float(ws_epf["B236"].value),
-        seed_default=int(ws_in["B17"].value),
+        seed_default=20260831,
+        legacy_seed=int(ws_in["B17"].value),
         trials_default=int(ws_in["B16"].value),
         igb_curve_0=(float(ws_in["B51"].value), float(ws_in["B52"].value), float(ws_in["B53"].value)),
         sdl_curve_0=(float(ws_in["C51"].value), float(ws_in["C52"].value), float(ws_in["C53"].value)),
         aaa_curve_0=(float(ws_in["D51"].value), float(ws_in["D52"].value), float(ws_in["D53"].value)),
+        igb_curve_aug26=igb_aug26,
+        sdl_curve_aug26=sdl_aug26,
+        aaa_curve_aug26=aaa_aug26,
         cohort_seed_2010=float(ws_epf["B7"].value),
         cohort_g_2010_2030=float(ws_epf["D1"].value),
         cohort_g_2031_2040=float(ws_epf["D2"].value),

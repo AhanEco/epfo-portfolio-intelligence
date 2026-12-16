@@ -238,32 +238,42 @@ def generate_board_pdf(
     story.append(HRFlowable(width="100%", thickness=1.2, color=RL_CRIMSON, spaceAfter=8))
 
     # 1. Executive Summary
+    is_aug = config.start_date_mode == "aug26"
+    open_tot = inputs.opening_aug26_total if is_aug else inputs.opening_total
+    open_eq = inputs.opening_aug26_equity if is_aug else inputs.opening_equity
+    open_corp = inputs.opening_aug26_corp if is_aug else inputs.opening_corp
+    open_goi = inputs.opening_aug26_goi if is_aug else inputs.opening_goi
+    hor_lbl = f"Aug 2026–{2025 + config.horizon_years}" if is_aug else f"2026–{2025 + config.horizon_years}"
+
     story.append(Paragraph("1. Executive Summary", s_h1))
     story.append(Paragraph(
         f"This report presents a quantitative assessment of the Employees’ Provident Fund (EPF) investment portfolio across "
-        f"{len(strategies)} strategic allocation mixes over a {config.horizon_years}-year horizon (2026–{2025 + config.horizon_years}), "
-        f"executed with {config.n_paths:,} paired Common-Random-Number Monte Carlo paths (seed {config.seed}). "
-        f"All baseline calculations have been independently reconciled against the authoritative workbook "
-        f"(<i>EPF_Quantitative_Validation.xlsx</i>; deterministic cohort match &lt;10<sup>−7</sup> Rs crore; Base Monte Carlo Mean IRR MAE "
-        f"{reconciliation_summary.get('mae_mean_bps', 1.67):.2f} bps; zero non-convergent IRRs). "
-        f"Under the active configuration ({config.shock_model} shocks, {config.debt_basis} debt valuation, ERP {config.erp*100:.1f}%, "
-        f"equity volatility {config.eq_vol*100:.1f}%, 10Y anchor {config.y10_anchor*100:.2f}%), the {bm.equity_weight*100:.0f}% equity "
-        f"benchmark yields an expected IRR of {bm.mean_irr*100:.2f}% (annualised volatility {bm.annualised_vol*100:.2f}%), compared with "
+        f"{len(strategies)} strategic allocation mixes over the {hor_lbl} horizon, executed with {config.n_paths:,} paired "
+        f"Common-Random-Number Monte Carlo paths (seed {config.seed}). "
+        f"All legacy baseline formulas reconcile against the untouched source workbook (<i>EPF_Quantitative_Validation.xlsx</i>; "
+        f"cohort error &lt;10<sup>−7</sup> Rs crore; legacy Base Mean IRR MAE {reconciliation_summary.get('mae_mean_bps', 1.67):.2f} bps; zero non-convergent IRRs), "
+        f"and the active v3.0 model incorporates five methodological upgrades: unified 31 August 2026 cut-off (zero look-ahead), "
+        f"2-State Markov Regime-Switching Student-t (MS-t) equity shocks, Dynamic &amp; Gradual Active Rebalancing (±1.5% corridor), "
+        f"and a clean 16-setting grid (Settings S1–S16; duplicate Setting 17 removed). "
+        f"Under the active configuration ({config.shock_model}, {config.debt_basis} debt, {config.rebalance_rule} rebalancing, ERP {config.erp*100:.1f}%, "
+        f"long-run equity vol {config.eq_vol*100:.1f}%, 10Y anchor {config.y10_anchor*100:.2f}%), the {bm.equity_weight*100:.0f}% equity "
+        f"benchmark yields an expected XIRR of {bm.mean_irr*100:.2f}% (annualised volatility {bm.annualised_vol*100:.2f}%), compared with "
         f"{alt20.mean_irr*100:.2f}% ({(alt20.mean_irr - bm.mean_irr)*10000:+.0f} bps) at {alt20.equity_weight*100:.0f}% equity "
-        f"(annualised volatility {alt20.annualised_vol*100:.2f}%, 95th-percentile max drawdown {alt20.mdd_p95*100:.2f}%). "
-        f"This report presents empirical trade-offs to support Board deliberation and does not prescribe an unapproved policy target.",
+        f"(annualised volatility {alt20.annualised_vol*100:.2f}%, 95th-percentile max drawdown {alt20.mdd_p95*100:.1f}%, active turnover {alt20.mean_turnover*100:.2f}%/yr). "
+        f"This report presents empirical trade-offs to support Committee deliberation and does not prescribe an unapproved policy target.",
         s_body,
     ))
 
     # 2. Current Portfolio Allocation
     story.append(Paragraph("2. Current Portfolio Allocation &amp; Opening Position", s_h1))
+    bal_hdr = "Aug-2026 Balance (Rs L Cr)" if is_aug else "End-2025 Balance (Rs L Cr)"
     alloc_tbl = [
-        ["Asset Class", "Benchmark Weight", "End-2025 Balance (Rs L Cr)", "Valuation & Carry Convention"],
-        ["Equity (NIFTY50 / ETF Sleeve)", f"{bm.equity_weight*100:.1f}%", f"Rs {inputs.opening_equity/1e5:.2f}", "Marked to market annually; floored at −95%"],
-        ["State Development Loans (SDL)", f"{bm.goi_weight*inputs.sdl_share*100:.1f}%", f"Rs {inputs.opening_goi*inputs.sdl_share/1e5:.2f}", f"75% of GOI sleeve; carry {inputs.opening_goi_carry*100:.2f}%; +50 bps spread"],
-        ["Central Government Securities (IGB)", f"{bm.goi_weight*(1-inputs.sdl_share)*100:.1f}%", f"Rs {inputs.opening_goi*(1-inputs.sdl_share)/1e5:.2f}", "25% of GOI sleeve; tenor weights 15/40/45% (5/10/15Y)"],
-        ["Corporate Bonds (AAA)", f"{bm.corp_weight*100:.1f}%", f"Rs {inputs.opening_corp/1e5:.2f}", f"Blended carry {inputs.opening_corp_carry*100:.2f}%; 3% annual redemption"],
-        ["Total Modeled Opening Corpus", "100.0%", f"Rs {inputs.opening_total/1e5:.2f}", f"Blended debt modified duration D_mod = {inputs.blended_duration:.3f}"],
+        ["Asset Class", "Benchmark Weight", bal_hdr, "Valuation & Carry Convention"],
+        ["Equity (NIFTY50 / ETF Sleeve)", f"{bm.equity_weight*100:.1f}%", f"Rs {open_eq/1e5:.2f}", "Marked to market; 2-State MS-t (Calm 14.0% / Stress 26.6%, ν=9.29)"],
+        ["State Development Loans (SDL)", f"{bm.goi_weight*inputs.sdl_share*100:.1f}%", f"Rs {open_goi*inputs.sdl_share/1e5:.2f}", f"75% of GOI sleeve; Aug-26 10Y IGB {inputs.igb_curve_aug26[1]*100:.3f}% + 50 bps"],
+        ["Central Government Securities (IGB)", f"{bm.goi_weight*(1-inputs.sdl_share)*100:.1f}%", f"Rs {open_goi*(1-inputs.sdl_share)/1e5:.2f}", "25% of GOI sleeve; tenor weights 15/40/45% (5/10/15Y)"],
+        ["Corporate Bonds (AAA)", f"{bm.corp_weight*100:.1f}%", f"Rs {open_corp/1e5:.2f}", f"Blended carry {inputs.opening_corp_carry*100:.2f}%; +60 bps spread; 3% redemption"],
+        ["Total Modeled Opening Corpus", "100.0%", f"Rs {open_tot/1e5:.2f}", f"Blended debt modified duration D_mod = {inputs.blended_duration:.3f}"],
     ]
     story.append(_styled_table(alloc_tbl, [136, 62, 82, 202], left_cols=(0, 3)))
     story.append(Spacer(1, 5))
@@ -349,10 +359,10 @@ def generate_board_pdf(
     meth_tbl = [
         ["Parameter / Component", "Active Value / Specification", "Validation Status"],
         ["RNG Engine & Random Seed", f"NumPy PCG64 · Seed = {config.seed} · {config.n_paths:,} CRN paths", "Reproducible"],
-        ["Projection Horizon & Opening Corpus", f"2026–{2025 + config.horizon_years} ({config.horizon_years} yrs) · Opening Rs {(config.initial_corpus_cr or inputs.opening_total)/1e5:.3f} L Cr", "Workbook-Aligned"],
-        ["Market Calibration (ERP / Vol / 10Y)", f"ERP {config.erp*100:.2f}% · Eq Vol {config.eq_vol*100:.2f}% · 10Y Anchor {config.y10_anchor*100:.2f}% · rho {config.rho_eq_y:+.3f}", "Baseline / Custom"],
-        ["Shock Model & Debt Valuation", f"Shocks: {config.shock_model} · Debt Basis: {config.debt_basis} · Rebalancing: {config.rebalance_rule}", "Baseline" if config.is_baseline_methodology else "Extension"],
-        ["IRR Root-Finding Convention", f"{'Mid-Year XIRR' if config.midyear_irr else 'Discrete EOY IRR'} · Damped Newton + Brent Fallback", "0 Non-Convergent"],
+        ["Projection Horizon & Opening Corpus", f"{hor_lbl} · Opening Rs {(config.initial_corpus_cr or open_tot)/1e5:.3f} L Cr (Cut-off 31 Aug 2026)", "Zero Look-Ahead"],
+        ["Market Calibration (ERP / Vol / 10Y)", f"ERP {config.erp*100:.2f}% · Eq Vol {config.eq_vol*100:.2f}% · 10Y Anchor {config.y10_anchor*100:.2f}% · rho {config.rho_eq_y:+.3f}", "Settings S1–S16"],
+        ["Shock Model & Rebalancing", f"Shocks: {config.shock_model} · Debt: {config.debt_basis} · Rebal: {config.rebalance_rule}", "Revised v3.0" if config.is_baseline_methodology else "Extension / Legacy"],
+        ["XIRR Root-Finding Convention", "Exact Fractional-Time XIRR · Damped Newton + Brent Fallback", "0 Non-Convergent"],
     ]
     story.append(_styled_table(meth_tbl, [150, 248, 84], left_cols=(0, 1, 2)))
     story.append(Spacer(1, 5))
@@ -360,13 +370,14 @@ def generate_board_pdf(
     # 11. Limitations & Caveats
     story.append(Paragraph("11. Limitations, Data Disclosures &amp; Caveats", s_h1))
     story.append(Paragraph(
-        "<b>(1) Accrual vs. Economic Risk:</b> Zero modeled drawdown at 11% equity reflects book-accrual bond accounting and annual year-end "
-        "monitoring; Full-MTM and intra-year monthly monitoring reveal material sovereign duration drawdowns. "
-        "<b>(2) Calibration Disclosures:</b> Historical 15Y/20Y/30Y IGB series have internal gaps; SDL history ends July 2024; source workbook "
-        "EWMA volatilities reflect overlapping 12-month windows through August 2026 vs. a December 2025 opening curve; econometric tests confirm "
-        "fat tails (Student-t df ≈ 5) and GARCH volatility clustering. "
-        "<b>(3) Cash-Flow Scope:</b> Cohort projections omit pre-2010 legacy corpus and baseline Para 68 partial withdrawals; EPS and ETF "
-        "realization/tax harvesting mechanics are outside current scope. All projections are conditional model estimates, not guarantees.",
+        "<b>(1) Accrual vs. Economic Risk:</b> Book-value debt accrual understates full mark-to-market duration volatility "
+        "(D_mod = 7.975); Full-MTM stress tests should be reviewed alongside accrual outputs. "
+        "<b>(2) Calibration &amp; v3.0 Upgrades:</b> Calibration and simulation are unified at 31 August 2026 (eliminating the earlier "
+        "Dec-2025 vs. Aug-2026 look-ahead gap), duplicate Setting 17 is removed, and equity returns follow a strictly stationary "
+        "2-State Markov Regime-Switching Student-t process (beating near-unit-root GARCH α+β = 0.9825). Historical 15Y/20Y/30Y IGB gaps "
+        "and SDL/FIMMDA endpoint spread fallbacks remain disclosed. "
+        "<b>(3) Cash-Flow Scope:</b> Cohort projections omit pre-2010 legacy corpus and baseline Para 68 partial withdrawals; external ETF "
+        "vintage profit-booking schedules (Slide 38) are outside the supplied workbook. All projections are conditional model estimates, not guarantees.",
         s_body,
     ))
 

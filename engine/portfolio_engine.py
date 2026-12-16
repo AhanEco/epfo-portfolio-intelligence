@@ -95,6 +95,7 @@ def run_multi_strategy_comparison(
             "Mean Gain vs BM (bps)": "0.0" if is_bm else f"{r.vs_benchmark['mean_delta']*10000:+.1f}",
             "Liquidity Shortfall Prob": f"{r.prob_coupon_shortfall_pre_2050*100:.1f}%",
             "Credited-Rate Vol (%)": round(r.credited_rate_vol * 100, 2),
+            "Avg Turnover (%/yr)": round(r.mean_turnover * 100, 2),
         })
     return final_results, pd.DataFrame(rows), scenarios
 
@@ -107,8 +108,8 @@ def run_gradual_transition_suite(
     target_corp: float = 0.20,
     custom_transition_years: int = 5,
     annual_step_cap: Optional[float] = None,
-    rebalance_rule: RebalanceRule = "annual",
-    rebalance_threshold: float = 0.025,
+    rebalance_rule: RebalanceRule = "dynamic_gradual",
+    rebalance_threshold: float = 0.015,
 ) -> Tuple[Dict[str, StrategySimResult], pd.DataFrame]:
     """Compare Immediate, 3-Year, 5-Year, 10-Year, and Custom phased equity transitions vs. 11% status quo."""
     scenarios = generate_market_scenarios(inputs, config)

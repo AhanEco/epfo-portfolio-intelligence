@@ -125,13 +125,38 @@ def test_data_audit_and_econometrics(inputs):
     econ = run_econometric_diagnostics(inputs)
     assert len(econ["stationarity"]) == 6
     assert len(econ["vasicek_ou"]) == 4
+    assert len(econ["model_comparison"]) == 5
+    # Verify 2-State MS-t achieves lowest AIC among all 5 models
+    mc_df = econ["model_comparison"]
+    assert mc_df.loc[mc_df["AIC"].idxmin(), "Model Specification"].startswith("5. 2-State Markov RS Student-t")
     assert econ["arch_lm_p"] < 0.01
+
+
+def test_revised_aug2026_mst_and_dynamic_rebalancing(inputs):
+    # 1. Setting 17 removed from clean sensitivity grid
+    assert "17" not in set(inputs.sensitivity_wb_clean["Setting"].unique())
+    # 2. Exact August 2026 curve & rolled opening corpus
+    assert pytest.approx(inputs.igb_curve_aug26[1], abs=1e-5) == 0.06765
+    assert inputs.opening_aug26_total > inputs.opening_total
+    # 3. Dynamic Gradual Active Rebalancing slashes turnover vs annual & cuts MDD vs drift
+    cfg_dyn = SimulationConfig(n_paths=2000, seed=20260831, start_date_mode="aug26", shock_model="ms_t", rebalance_rule="dynamic_gradual")
+    cfg_ann = SimulationConfig(n_paths=2000, seed=20260831, start_date_mode="aug26", shock_model="ms_t", rebalance_rule="annual")
+    cfg_none = SimulationConfig(n_paths=2000, seed=20260831, start_date_mode="aug26", shock_model="ms_t", rebalance_rule="none")
+    sc = generate_market_scenarios(inputs, cfg_dyn)
+    r_dyn = simulate_strategy(inputs, sc, equity_weight=0.20, corp_weight=0.20)
+    sc_a = generate_market_scenarios(inputs, cfg_ann)
+    r_ann = simulate_strategy(inputs, sc_a, equity_weight=0.20, corp_weight=0.20)
+    sc_n = generate_market_scenarios(inputs, cfg_none)
+    r_none = simulate_strategy(inputs, sc_n, equity_weight=0.20, corp_weight=0.20)
+    assert r_dyn.non_convergent_irrs == 0
+    assert r_dyn.mean_turnover < 0.25 * r_ann.mean_turnover  # >75% turnover reduction
+    assert r_dyn.mdd_p95 < 0.60 * r_none.mdd_p95            # >40% drawdown reduction vs pure drift
 
 
 def test_board_pdf_report_generation(inputs):
     from reports.report_generator import generate_board_pdf
 
-    cfg = SimulationConfig(n_paths=1000, seed=20260930, horizon_years=45)
+    cfg = SimulationConfig(n_paths=1000, seed=20260831, horizon_years=45)
     strats, _, _ = run_multi_strategy_comparison(
         inputs,
         cfg,
